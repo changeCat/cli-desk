@@ -41,6 +41,7 @@ try {
   await page.locator('.session.selected').click({button:'right'});
   assert.equal(await page.locator('#context-delete').isDisabled(),true);
   assert.equal(await page.locator('#context-model').isDisabled(),true);
+  assert.equal(await page.locator('#model-button').isDisabled(),true);
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>window.hacked),undefined);assert.equal(await page.locator('#messages img').count(),0);
   await page.screenshot({path:path.join(root,'02-permission.png')});
@@ -60,6 +61,19 @@ try {
   assert.equal(await page.locator('#run-activity').count(),0);
   assert.ok((await page.locator('#messages').innerText()).includes('已收到允许'));
   assert.equal(await page.locator('.answer-label').count(),1);assert.equal(await page.locator('.turn-answer .message-label').count(),0);
+  assert.equal(await page.locator('.reply-model').innerText(),'fixture-resolved');
+  await page.click('#model-button');
+  await page.selectOption('#session-model-options','fixture-fast');
+  assert.equal(await page.isDisabled('#session-model-effort'),true);
+  await page.selectOption('#session-model-options','fixture-pro');
+  assert.equal(await page.inputValue('#session-model'),'fixture-pro');
+  assert.deepEqual(await page.locator('#session-model-effort option').evaluateAll(items=>items.map(i=>i.value)),['','low','high']);
+  await page.selectOption('#session-model-effort','high');
+  await page.screenshot({path:path.join(root,'13-model-picker.png')});
+  await page.click('#model-form button[type=submit]');
+  await page.waitForSelector('#model-dialog',{state:'hidden'});
+  assert.match(await page.innerText('#model-button'),/fixture-pro · 高/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(data,'sessions',firstId+'.json'))).effort,'high');
   assert.equal(await page.locator('#usage').evaluate(node=>node.closest('.composer')!==null),true);
   assert.equal(await page.locator('.local-path').count(),1);assert.equal(await page.locator('.local-path').getAttribute('title'),'在文件管理器中显示');await page.click('.local-path');await page.waitForFunction(()=>document.querySelector('#toast').textContent.includes('已在文件管理器中定位'));
   const messageLayout=await page.evaluate(()=>{const feed=document.querySelector('#messages').getBoundingClientRect(),user=document.querySelector('.message.user').getBoundingClientRect(),assistant=document.querySelector('.message.assistant').getBoundingClientRect();return{feed,user,assistant};});
@@ -78,7 +92,10 @@ try {
   await page.screenshot({path:path.join(root,'03-settings-redesign.png')});
   assert.match(await page.locator('#node-info').innerText(),/(应用内置|开发环境) Node v/);
   const projects=path.join(data,'projects');fs.mkdirSync(projects);await page.fill('#default-cwd',projects);
-  await page.selectOption('#send-key','ctrl-enter'); await page.fill('#model','haiku');
+  await page.selectOption('#send-key','ctrl-enter');
+  assert.equal(await page.locator('#model-options option[value="fixture-pro"]').count(),0);
+  await page.selectOption('#model-options','haiku');
+  await page.selectOption('#model-effort','medium');
   await page.click('#settings-form button[type=submit]'); await page.waitForSelector('#settings-dialog',{state:'hidden'});
   assert.equal(await page.locator('#send-key-hint').innerText(),'Enter 换行 · Ctrl + Enter 发送');
   const sendLayout=await page.evaluate(()=>{const hint=document.querySelector('#send-key-hint').getBoundingClientRect(),send=document.querySelector('#send').getBoundingClientRect();return{hint,send};});assert.ok(sendLayout.hint.right<sendLayout.send.left&&sendLayout.hint.top<sendLayout.send.bottom&&sendLayout.hint.bottom>sendLayout.send.top,'发送快捷键提示应位于发送按钮左侧');
@@ -93,6 +110,7 @@ try {
   await page.locator('.session.selected').click({button:'right'});const modelAction=await page.locator('#context-model').innerText();assert.ok(modelAction.includes('修改模型')&&!modelAction.includes('ID'));assert.equal(await page.locator('#context-open-cwd').isVisible(),true);await page.click('#context-open-cwd');await page.waitForFunction(()=>document.querySelector('#toast').textContent==='已打开当前目录');
   await page.locator('.session.selected').click({button:'right'});assert.equal(await page.locator('#context-export').isVisible(),true);await page.click('#context-model');await page.fill('#session-model','claude-updated-model-id');await page.click('#model-form button[type=submit]');await page.waitForSelector('#model-dialog',{state:'hidden'});
   assert.equal(JSON.parse(fs.readFileSync(path.join(data,'sessions',firstId+'.json'))).model,'claude-updated-model-id');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(data,'sessions',firstId+'.json'))).effort,'');
   await page.locator('.session.selected').click({button:'right'});await page.click('#context-rename');await page.fill('#rename-input','我的项目助手');await page.click('#rename-form button[type=submit]');await page.waitForFunction(()=>document.querySelector('#title').textContent==='我的项目助手');
   await page.screenshot({path:path.join(root,'03-conversation.png')});
   await page.fill('#prompt','删除其他对话时保留草稿');
@@ -121,6 +139,7 @@ try {
   await reopened.locator('.session').filter({hasText:'我的项目助手'}).click();await reopened.waitForFunction(()=>document.querySelector('#title').textContent==='我的项目助手');assert.ok((await reopened.locator('#messages').innerText()).includes('已收到允许'));
   assert.equal(await reopened.inputValue('#prompt'),'删除其他对话时保留草稿');
   await reopened.click('#settings-button'); assert.equal(await reopened.inputValue('#model'),'haiku');
+  assert.equal(await reopened.inputValue('#model-effort'),'medium');
   await reopened.waitForFunction(()=>document.querySelector('#archive-count').textContent!=='读取中…');
   assert.equal(await reopened.locator('#archive-count').innerText(),'1 个已归档对话');
   await reopened.click('#manage-archive');await reopened.waitForSelector('.archive-item');

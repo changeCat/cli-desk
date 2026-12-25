@@ -30,7 +30,7 @@ export class Store {
   constructor(root) {
     this.root = root; this.warnings = []; this.sessions = new Map();
     fs.mkdirSync(path.join(root, 'sessions'), { recursive: true });
-    this.settings = { cliPath: '', model: '', defaultCwd: '', sendKey: 'enter', ...readJson(path.join(root, 'settings.json'), {}, this.warnings) };
+    this.settings = { cliPath: '', model: '', effort: '', defaultCwd: '', sendKey: 'enter', ...readJson(path.join(root, 'settings.json'), {}, this.warnings) };
     if (this.settings.sendKey === 'shift-enter') this.settings.sendKey = 'ctrl-enter';
     if (!['enter', 'ctrl-enter'].includes(this.settings.sendKey)) this.settings.sendKey = 'enter';
     for (const name of fs.readdirSync(path.join(root, 'sessions')).filter(n => /^[\w-]+\.json$/.test(n))) {
@@ -48,9 +48,9 @@ export class Store {
   file(id) { if (!/^[\w-]{1,80}$/.test(id)) throw new Error('无效的对话 ID'); return path.join(this.root, 'sessions', `${id}.json`); }
   get(id) { const s = this.sessions.get(id); if (!s) throw new Error('对话不存在'); return s; }
   list() { return [...this.sessions.values()].sort((a,b) => b.updatedAt-a.updatedAt).map(({messages, draft, draftAttachments, ...s}) => s); }
-  create(cwd, model = '') {
-    const s = { id: randomUUID(), title: '新对话', cwd, model, provider:'claude', providerSessionId: null, createdAt: Date.now(), updatedAt: Date.now(), status: 'idle', draft: '', messages: [] };
-    this.sessions.set(s.id, s); this.save(s); return s;
+  create(cwd, model = '', effort = '') {
+    const s = { id: randomUUID(), title: '新对话', cwd, model, effort, provider:'claude', providerSessionId: null, createdAt: Date.now(), updatedAt: Date.now(), status: 'idle', draft: '', messages: [] };
+    this.save(s); this.sessions.set(s.id, s); return s;
   }
   save(s) { atomicJson(this.file(s.id), s); }
   remove(id) {
@@ -131,5 +131,5 @@ export class Store {
     }
     return true;
   }
-  saveSettings(settings) { this.settings = settings; atomicJson(path.join(this.root, 'settings.json'), settings); }
+  saveSettings(settings) { atomicJson(path.join(this.root, 'settings.json'), settings); this.settings = settings; }
 }

@@ -7,7 +7,8 @@ const rl = readline.createInterface({ input:process.stdin });
 rl.on('line',line=>{
   const m=JSON.parse(line);
   if(m.type==='control_request') {
-    send({type:'control_response',response:{subtype:'success',request_id:m.request_id,response:{commands:[],models:[],account:{},output_style:'default',available_output_styles:[]}}});
+    const models = [{value:'fixture', displayName:'Fixture', description:'Protocol fixture', supportedEffortLevels:['high']}];
+    send({type:'control_response',response:{subtype:'success',request_id:m.request_id,response:{commands:[],models,account:{},output_style:'default',available_output_styles:[]}}});
   } else if(m.type==='user') {
     send({type:'system',subtype:'init',session_id,uuid:randomUUID(),tools:['Write'],cwd:process.cwd(),model:'fixture',permissionMode:'default',apiKeySource:'none',mcp_servers:[],slash_commands:[],claude_code_version:'fixture'});
     send({type:'stream_event',session_id,uuid:randomUUID(),parent_tool_use_id:null,event:{type:'message_start',message:{id:'fixture-message',type:'message',role:'assistant',content:[],model:'fixture',usage:{input_tokens:0,output_tokens:0}}}});

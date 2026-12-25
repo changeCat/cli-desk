@@ -7,5 +7,6 @@ if(!suffix || (process.platform==='win32'&&process.arch!=='x64'))throw new Error
 const name='@tauri-apps/cli-'+suffix;
 const npm=process.env.npm_execpath;
 if(!npm)throw new Error('Run this script with npm run setup:desktop.');
-const result=spawnSync(process.execPath,[npm,'install','--no-save','--package-lock=false','--omit=optional',name+'@'+pkg.version],{stdio:'inherit'});
+// Keep the locked JS dependencies aligned with Cargo.lock when adding the host binary.
+const result=spawnSync(process.execPath,[npm,'install','--no-save','--omit=optional',name+'@'+pkg.version],{stdio:'inherit'});
 if(result.error)throw result.error;process.exit(result.status??1);

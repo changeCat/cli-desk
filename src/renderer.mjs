@@ -2,6 +2,8 @@ import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { desk as api } from './desktop.mjs';
 import { permissionModes, permissionLabel } from './core/permissions.mjs';
+import { effortLabels, sessionSelection } from './core/models.mjs';
+import { createModelFields, rememberModels } from './model-fields.mjs';
 
 const $ = selector => document.querySelector(selector);
 let state = { sessions:[], settings:{}, approvals:[] }, current = null, approvalsSignature = '', sending = false, composing = false;
@@ -16,6 +18,10 @@ let confirmResolver = null, archiveReturnToSettings = false, sendAfterCreate = f
 let updateAvailable = null, updating = false;
 let activityTimer;
 let permissionChanging = false;
+let editingCwd = '';
+const newModels = createModelFields('new-model', () => ({cwd:$('#new-cwd').value, cliPath:state.settings.cliPath}));
+const sessionModels = createModelFields('session-model', () => ({cwd:editingCwd, cliPath:state.settings.cliPath}));
+const defaultModels = createModelFields('model', () => ({cwd:$('#default-cwd').value, cliPath:$('#cli-path').value}));
 const latestReleaseUrl = 'https://github.com/changeCat/cli-desk/releases/latest';
 const statusNames = { idle:'就绪', running:'正在处理', waiting:'等待确认', stopping:'正在停止', error:'请求失败', interrupted:'已停止', disconnected:'连接中断' };
 const busy = s => s && ['running','waiting','stopping'].includes(s.status);
@@ -331,6 +337,11 @@ function renderMessages() {
       const assistantText=item.items.filter(message=>message.role==='assistant').map(message=>message.text).join('\n\n');
       const answer=el('article','message assistant turn-answer'); answer.dataset.messageId=item.items[0]?.id || `pending-${item.id}`;
       const answerLabel=messageLabel('assistant',item.items[0]?.at || item.user.at,assistantText || item.items.map(message=>message.text||message.name||'').join('\n')); answerLabel.classList.add('turn-label','answer-label');
+      if (item.user?.replyModel) {
+        const model = el('span','reply-model',item.user.replyModel);
+        model.title = `Claude Code 报告的模型：${item.user.replyModel}`;
+        answerLabel.querySelector('time').after(model);
+      }
       if (!item.items.length) answerLabel.querySelector('.copy').remove();
       const lastTool=item.items.reduce((last,message,index)=>message.role==='tool' ? index : last,-1);
       if (lastTool>=0) {
@@ -416,6 +427,16 @@ function approvals() {
 function render(messages = true) {
   const active = busy(current);
   $('#title').textContent = current?.title || '开始一段新对话';
+  const modelButton = $('#model-button');
+  modelButton.hidden = !current;
+  if (current) {
+    const {model, effort} = sessionSelection(current, state.settings);
+    const label = (model || '跟随 CLI') + (effort ? ' · ' + effortLabels[effort] : '');
+    modelButton.textContent = '◇ ' + label + ' ▾';
+    modelButton.title = active ? '任务结束后可修改模型' : '修改模型与推理强度，下次发送时生效';
+    modelButton.setAttribute('aria-label', '修改模型与推理强度，当前选择 ' + label);
+    modelButton.disabled = !!(active || sending || disconnected);
+  }
   $('#workspace').textContent = current?.cwd || '选择文件夹，让 Claude 了解你的项目'; $('#workspace').title = current?.cwd || '';
   $('#welcome').hidden = !!current?.messages.length;
   $('#welcome-new').textContent = current ? '开始输入你的需求 ↓' : '设置工作文件夹与模型 ↗';
@@ -435,7 +456,11 @@ function render(messages = true) {
   renderPermissionSelector();
   if (messages) renderMessages(); renderPending(); approvals();
 }
-function newDialog() { $('#new-cwd').value = state.settings.defaultCwd || current?.cwd || ''; $('#new-model').value = state.settings.model || ''; $('#new-error').textContent = ''; $('#new-dialog').showModal(); }
+function newDialog() {
+  $('#new-cwd').value = state.settings.defaultCwd || current?.cwd || '';
+  newModels.set(state.settings);
+  $('#new-error').textContent = ''; $('#new-dialog').showModal();
+}
 async function renameDialog(id) {
   const session = id === current?.id ? current : await api.get(id); editingSessionId = id;
   $('#rename-input').value = session.title; $('#rename-dialog').showModal(); $('#rename-input').select();
@@ -443,10 +468,14 @@ async function renameDialog(id) {
 async function modelDialog(id) {
   const session = id === current?.id ? current : await api.get(id); editingSessionId = id;
   $('#model-dialog-title').textContent = `“${session.title}”将在下一次发送时使用此模型。`;
-  $('#session-model').value = session.model || ''; $('#model-dialog').showModal(); $('#session-model').select();
+  editingCwd = session.cwd;
+  sessionModels.set(sessionSelection(session, state.settings));
+  $('#model-dialog').showModal(); $('#session-model').select();
 }
 async function settingsDialog() {
-  $('#cli-path').value = state.settings.cliPath || ''; $('#default-cwd').value = state.settings.defaultCwd || ''; $('#model').value = state.settings.model || ''; $('#send-key').value = state.settings.sendKey || 'enter'; $('#settings-error').textContent = '';
+  $('#cli-path').value = state.settings.cliPath || ''; $('#default-cwd').value = state.settings.defaultCwd || '';
+  defaultModels.set(state.settings);
+  $('#send-key').value = state.settings.sendKey || 'enter'; $('#settings-error').textContent = '';
   $('#update-current').textContent = state.version;
   $('#update-latest').textContent = updateAvailable?.version || '—';
   $('#update-badge').hidden = !updateAvailable?.available;
@@ -521,7 +550,8 @@ async function sendMessage() {
         $('#new-error').textContent = '请选择工作文件夹；当前输入内容会保留。';
         return;
       }
-      const created = await api.create({cwd:state.settings.defaultCwd,model:state.settings.model || ''}), {messages,draft,...summary} = created;
+      const {defaultCwd, model, effort} = state.settings;
+      const created = await api.create({cwd:defaultCwd,model,effort}), {messages,draft,...summary} = created;
       state.sessions = [summary,...state.sessions.filter(s => s.id !== summary.id)];
       id=created.id; sendingId=id;
       const stillHere=!current && selection===selectionRequest;
@@ -557,15 +587,30 @@ for (const button of document.querySelectorAll('.close-dialog')) button.onclick 
   const dialog = button.closest('dialog'); dialog.close();
   if (dialog.id === 'archive-dialog' && archiveReturnToSettings) { archiveReturnToSettings = false; $('#settings-dialog').showModal(); }
 };
-$('#pick-new').onclick = () => attempt(async () => { const p = await api.folder(); if (p) $('#new-cwd').value = p; });
-$('#pick-default').onclick = () => attempt(async () => { const p = await api.folder(); if (p) $('#default-cwd').value = p; });
-$('#pick-cli').onclick = () => attempt(async () => { const p = await api.cli(); if (p) $('#cli-path').value = p; });
-$('#new-form').onsubmit = async event => { event.preventDefault(); const button = event.submitter, shouldSend = sendAfterCreate, pending = current ? '' : $('#prompt').value; button.disabled = true; try { const s = await api.create({cwd:$('#new-cwd').value,model:$('#new-model').value}); sendAfterCreate = false; $('#new-dialog').close(); await select(s.id); if (pending) { $('#prompt').value = pending; drafts.set(s.id,pending); render(); } if (shouldSend) await sendMessage(); } catch (e) { $('#new-error').textContent = e.message; } finally { button.disabled = false; } };
-$('#settings-form').onsubmit = async event => { event.preventDefault(); try { state.settings = await api.settings({cliPath:$('#cli-path').value,defaultCwd:$('#default-cwd').value,model:$('#model').value,sendKey:$('#send-key').value}); $('#settings-dialog').close(); render(); await check(state.settings.cliPath); toast('设置已保存'); } catch(e) { $('#settings-error').textContent = e.message; } };
+function bindPath(button, input, picker, fields) {
+  $(input).oninput = fields.refresh;
+  $(button).onclick = () => attempt(async () => {
+    const value = await picker();
+    if (value) { $(input).value = value; fields.refresh(); }
+  });
+}
+bindPath('#pick-new', '#new-cwd', api.folder, newModels);
+bindPath('#pick-default', '#default-cwd', api.folder, defaultModels);
+bindPath('#pick-cli', '#cli-path', api.cli, defaultModels);
+$('#new-form').onsubmit = async event => { event.preventDefault(); const button = event.submitter, shouldSend = sendAfterCreate, pending = current ? '' : $('#prompt').value; button.disabled = true; try { const s = await api.create({cwd:$('#new-cwd').value,...newModels.read()}); sendAfterCreate = false; $('#new-dialog').close(); await select(s.id); if (pending) { $('#prompt').value = pending; drafts.set(s.id,pending); render(); } if (shouldSend) await sendMessage(); } catch (e) { $('#new-error').textContent = e.message; } finally { button.disabled = false; } };
+$('#settings-form').onsubmit = async event => { event.preventDefault(); try { state.settings = await api.settings({cliPath:$('#cli-path').value,defaultCwd:$('#default-cwd').value,...defaultModels.read(),sendKey:$('#send-key').value}); $('#settings-dialog').close(); render(); await check(state.settings.cliPath); toast('设置已保存'); } catch(e) { $('#settings-error').textContent = e.message; } };
 $('#check-cli').onclick = () => check($('#cli-path').value);
 $('#open-data').onclick = () => attempt(() => api.data());
 $('#rename-form').onsubmit = event => { event.preventDefault(); attempt(async () => { const result = await api.rename({id:editingSessionId,title:$('#rename-input').value}); if (current?.id === result.id) current = result; $('#rename-dialog').close(); render(); }); };
-$('#model-form').onsubmit = event => { event.preventDefault(); attempt(async () => { const result = await api.model({id:editingSessionId,model:$('#session-model').value}); if (current?.id === result.id) current = result; $('#model-dialog').close(); render(); toast(result.model ? `模型已改为 ${result.model}` : '已改用 Claude Code 默认模型'); }); };
+$('#model-button').onclick = () => attempt(() => modelDialog(current.id));
+$('#model-form').onsubmit = event => {
+  event.preventDefault();
+  attempt(async () => {
+    const result = await api.model({id:editingSessionId,...sessionModels.read()});
+    if (current?.id === result.id) current = result;
+    $('#model-dialog').close(); render(); toast('模型设置已保存，下次发送时生效');
+  });
+};
 $('#context-rename').onclick = () => { const id = menuSessionId; closeSessionMenu(); attempt(() => renameDialog(id)); };
 $('#context-model').onclick = () => { const id = menuSessionId; closeSessionMenu(); attempt(() => modelDialog(id)); };
 $('#context-open-cwd').onclick = () => { const id = menuSessionId; closeSessionMenu(); attempt(async () => { await api.openCwd(id); toast('已打开当前目录'); }); };
@@ -623,6 +668,7 @@ document.addEventListener('keydown', event => { if (event.ctrlKey && event.key.t
 window.addEventListener('blur', () => attempt(flushDraft));
 window.addEventListener('focus',()=>{if(current && attention.delete(current.id)){renderAttention();list();}});
 api.onEvent(({type,data}) => {
+  if (type === 'models') rememberModels(data);
   if (type==='backend-disconnected') {connectionLost(data);return;}
   if (disconnected && ['list','session','approvals'].includes(type)) return;
   if (type === 'list') {

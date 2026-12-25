@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { validatePermissionMode, permissionLabel } from '../core/permissions.mjs';
+import { modelCatalog, modelSelection, reportedModel, sessionSelection } from '../core/models.mjs';
 import { resolveCli, environment, killTree, spawnCli } from '../platform/cli-runtime.mjs';
 
 export class Engine {
@@ -20,6 +21,8 @@ export class Engine {
     if (typeof text !== 'string' || (!text.trim() && !attachments.length) || text.length > 100000) throw new Error('请输入消息或添加附件（消息最多 100,000 字符）。');
     if (!fs.existsSync(s.cwd) || !fs.statSync(s.cwd).isDirectory()) throw new Error('工作文件夹不存在，请重新选择或新建对话。');
     const cli = this.resolver(this.store.settings.cliPath);
+    const {model, effort} = sessionSelection(s, this.store.settings);
+    const selection = modelSelection(model, effort);
     const permissionMode = validatePermissionMode(s.permissionMode ?? 'default');
     const previous = {...s,messages:[...s.messages]};
     const run = { controller: new AbortController(), child: null, stopped: false, query: null, dirty: false, streamId: null, tools: new Map(), textIds: new Map(), finished: false };
@@ -29,7 +32,8 @@ export class Engine {
     s.activePermissionMode = null;
     const userText = text.trim() || '请查看并处理附件。';
     if (!s.messages.some(m => m.role === 'user')) s.title = userText.slice(0, 30);
-    s.messages.push({ id: randomUUID(), role: 'user', text: userText, attachments, at: Date.now() });
+    run.turn = { id: randomUUID(), role: 'user', text: userText, attachments, at: Date.now() };
+    s.messages.push(run.turn);
     try { this.publish(s); } catch (error) {
       this.runs.delete(id);
       for (const key of Object.keys(s)) if (!Object.hasOwn(previous,key)) delete s[key];
@@ -37,7 +41,7 @@ export class Engine {
     }
     const attachmentPrompt = attachments.length ? `\n\n附件已放在当前工作目录中。请按要求读取或修改；修改会直接保存到这些路径：\n${attachments.map(item => `- ${item.relativePath}`).join('\n')}` : '';
     run.permissionMode = permissionMode;
-    run.done = this.execute(s, userText + attachmentPrompt, cli, run);
+    run.done = this.execute(s, userText + attachmentPrompt, cli, run, selection);
     return s;
   }
   notice(s, text) { s.messages.push({ id: randomUUID(), role: 'notice', text, at: Date.now() }); }
@@ -85,7 +89,15 @@ export class Engine {
     }
     p.finish(allow ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: '用户拒绝了此次操作。' });
   }
-  async execute(s, prompt, cli, run) {
+  async discoverModels(run, cwd, cliPath) {
+    // Reuse the active query's handshake. Discovery must never delay input, stop or cleanup.
+    if (typeof run.query.supportedModels !== 'function') return;
+    try {
+      const models = modelCatalog(await run.query.supportedModels());
+      if (!run.stopped && !run.finished) this.emit('models', {cwd, cliPath, models});
+    } catch { /* Older CLIs can still run with aliases or an explicit ID. */ }
+  }
+  async execute(s, prompt, cli, run, {model, effort}) {
     let stderr = ''; let sawResult = false;
     const startupTimer = setTimeout(() => {
       if (run.finished || run.stopped) return;
@@ -97,14 +109,14 @@ export class Engine {
       try { this.publish(s); } catch { this.stop(s.id); }
     }, 500);
     try {
-      const selectedModel = Object.hasOwn(s, 'model') ? s.model : this.store.settings.model;
       const options = {
         cwd: s.cwd, pathToClaudeCodeExecutable: cli, env: environment(),
         settingSources: ['user', 'project', 'local'], systemPrompt: { type: 'preset', preset: 'claude_code' },
         permissionMode: run.permissionMode, includePartialMessages: true, abortController: run.controller,
         ...(run.permissionMode === 'bypassPermissions' ? {allowDangerouslySkipPermissions:true} : {}),
         ...(s.providerSessionId ? { resume: s.providerSessionId } : {}),
-        ...(selectedModel ? { model: selectedModel } : {}),
+        ...(model ? {model} : {}),
+        ...(effort ? {effort} : {}),
         canUseTool: (name, input, opts) => this.permission(s, run, name, input, opts),
         stderr: data => { stderr = (stderr + data).slice(-6000); },
         spawnClaudeCodeProcess: opts => {
@@ -121,6 +133,7 @@ export class Engine {
       // Streaming input keeps stdin open for permission responses during the turn.
       async function* input() { yield { type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null, session_id: s.providerSessionId || '' }; }
       run.query = this.query({ prompt: input(), options });
+      void this.discoverModels(run, s.cwd, this.store.settings.cliPath);
       for await (const event of run.query) {
         clearTimeout(startupTimer);
         if (run.stopped) break;
@@ -133,6 +146,12 @@ export class Engine {
         }
         if (event.type === 'tool_progress') s.activity = `正在执行工具 · ${event.tool_name}`;
         if (event.parent_tool_use_id) continue;
+        // Track the main reply, including a mid-turn model change. Never overwrite the requested alias.
+        const actual = event.type === 'system' && event.subtype === 'init' ? event.model
+          : event.type === 'assistant' ? event.message.model
+          : event.type === 'stream_event' && event.event.type === 'message_start' ? event.event.message.model : '';
+        const reported = reportedModel(actual);
+        if (reported) run.turn.replyModel = reported;
         if (event.type === 'stream_event') {
           const e = event.event;
           if (e.type === 'message_start') { run.streamId = e.message.id; s.activity = 'Claude 正在处理…'; }
@@ -165,7 +184,11 @@ export class Engine {
           s.activity = `连接重试 ${event.attempt}/${event.max_retries}，请稍候…`;
         } else if (event.type === 'result') {
           sawResult = true; s.usage = { cost: event.total_cost_usd, duration: event.duration_ms }; s.activity = '';
-          if (event.is_error || event.subtype !== 'success') { s.status = 'error'; this.notice(s, this.explainError((event.errors || [event.result || 'Claude 未能完成本次请求。']).join('\n'))); }
+          if (event.is_error || event.subtype !== 'success') {
+            s.status = 'error';
+            const error = event.errors?.join('\n') || event.result || 'Claude 未能完成本次请求。';
+            this.notice(s, this.explainError(this.cleanError(error)));
+          }
           else { s.status = 'idle'; if (!run.textIds.size && event.result) this.textMessage(s, run, 'result').text = event.result; }
           if (event.permission_denials?.length) this.notice(s, '有部分工具被现有权限规则拒绝。可查看 Claude 的配置后重试。');
           break;
@@ -195,6 +218,8 @@ export class Engine {
     return safe.slice(-6000);
   }
   explainError(text) {
+    if (/unsupported.*effort|effort.*(?:invalid|unsupported|not support|unavailable)|unknown option.*--effort/i.test(text)) return `${text}\n\n点击右上角的模型，将推理强度改为“跟随 CLI”，或检查 Claude Code 版本和模型支持。`;
+    if (/(?:unknown|invalid|unsupported|no access to) model|model.*(?:not found|not available|does not exist|not supported|retired|do not have access|not allowed)/i.test(text)) return `${text}\n\n请检查模型 ID 和账号权限。点击右上角的模型可切换到其他模型，或清空 ID 跟随 Claude Code。`;
     if (/permission.?mode|auto mode|bypass.*permission|skip.*permission/i.test(text)) return `${text}\n\n请检查本机 Claude Code 版本、模型、账号及权限设置是否支持所选审批模式；也可以切回“请求批准”后重试。`;
     if (/UNKNOWN_CERTIFICATE_VERIFICATION_ERROR|certificate verification/i.test(text)) return `${text}\n\n处理建议：这是 HTTPS 证书校验问题。请检查代理、企业证书或安全软件的 HTTPS 检查；若代理环境变量只在终端中设置，请从同一终端启动 CLI Desk。`;
     if (/\b429\b|Service Unavailable/i.test(text)) return `${text}\n\n处理建议：服务暂时不可用或请求受到限制。请稍后重试，并检查账号额度、代理和服务状态。`;

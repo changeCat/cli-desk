@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Store } from '../core/store.mjs';
+import { modelSelection } from '../core/models.mjs';
 import { validatePermissionMode } from '../core/permissions.mjs';
 import { createClaudeProvider } from '../providers/claude.mjs';
 
@@ -89,13 +90,15 @@ export function createService({root, version, smoke = false, emit, fetcher = glo
     create: value => {
       const input = typeof value === 'string' ? {cwd:value,model:''} : value;
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw new Error('无效的新建对话参数');
-      const s = store.create(directory(input.cwd), text(input.model ?? '', 150).trim()); emit('list', store.list()); return s;
+      const {model, effort} = modelSelection(input.model ?? '', input.effort);
+      const s = store.create(directory(input.cwd), model, effort); emit('list', store.list()); return s;
     },
     rename: ({id, title}) => { const s = store.get(text(id, 80)); s.title = text(title, 100).trim() || '新对话'; store.save(s); emit('list', store.list()); return s; },
-    model: ({id, model}) => {
+    model: ({id, model, effort}) => {
       const s = store.get(text(id, 80));
       if (['running','waiting','stopping'].includes(s.status)) throw new Error('请等待当前任务结束后再修改模型');
-      s.model = text(model, 150).trim(); store.save(s); emit('list', store.list()); return s;
+      const selection = modelSelection(model, effort);
+      store.save({...s, ...selection}); Object.assign(s, selection); emit('list', store.list()); return s;
     },
     permission: ({id, mode, confirmed}) => {
       const s=store.get(text(id,80)); validatePermissionMode(mode);
@@ -124,7 +127,7 @@ export function createService({root, version, smoke = false, emit, fetcher = glo
     settings: value => {
       const sendKey = value.sendKey ?? store.settings.sendKey;
       if (!['enter', 'ctrl-enter'].includes(sendKey)) throw new Error('无效的发送按键');
-      const settings = {cliPath:text(value.cliPath,32768).trim(), model:text(value.model,150).trim(), defaultCwd:text(value.defaultCwd,32768).trim(), sendKey};
+      const settings = {cliPath:text(value.cliPath,32768).trim(), ...modelSelection(value.model,value.effort), defaultCwd:text(value.defaultCwd,32768).trim(), sendKey};
       if (settings.defaultCwd) directory(settings.defaultCwd);
       store.saveSettings(settings); return settings;
     },

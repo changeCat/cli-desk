@@ -63,3 +63,15 @@ header .heading{width:auto;flex:1}.update-panel{display:grid;grid-template-colum
 /* Conversation list ownership note, clickable workspace paths, and fluid wide layout. */
 .new-chat-copy{flex-direction:row;align-items:center}.list-heading{align-items:center;gap:6px;justify-content:flex-start;letter-spacing:0}.list-heading>span:first-child{white-space:nowrap;letter-spacing:1px}.list-heading #count{margin-left:auto}.list-storage{display:flex;min-width:0;align-items:center;gap:4px;color:#969a8d;font-size:8px;font-weight:400;letter-spacing:0;white-space:nowrap}.list-storage .tiny-dot{flex:0 0 auto}
 #messages{width:100%;max-width:none;margin:0}.local-path{display:inline-flex;max-width:100%;align-items:center;gap:5px;margin:0 1px;padding:2px 6px;border:1px solid #d9e0d4;border-radius:5px;background:#f1f4ed;color:#35654f;font:inherit;font-family:Consolas,monospace;vertical-align:baseline;box-shadow:none}.local-path:hover{border-color:#a9bba8;background:#e8eee5}.local-path-value{overflow-wrap:anywhere;text-align:left}.local-path-icon{flex:0 0 auto;color:#7c927d;font-family:"Segoe UI",sans-serif;font-size:9px}.attachment-chip.local-path{font-family:inherit}.pending-path.local-path{min-width:0;margin:0;padding:0;border:0;background:transparent;color:#62705e;font-family:inherit;font-size:9px}.pending-path .local-path-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pending-path .local-path-icon{font-size:8px}
+#model-button{min-width:0;max-width:34%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:12px;color:var(--green);background:#f1f5ed;border:1px solid #dce5d6;padding:8px 12px}
+#model-button:enabled:hover{background:#e6efdf}
+.answer-label .reply-model{min-width:0;max-width:50%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:10px;color:#75846f}
+.model-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,.85fr);gap:0 10px;grid-column:1/-1}
+.model-fields label{min-width:0}
+.model-fields label>input,.model-fields label>select{display:block;min-width:0;width:100%;height:36px;margin-top:8px;text-overflow:ellipsis}
+.model-help{grid-column:1/-1;overflow-wrap:anywhere;font-size:11px;color:var(--muted);line-height:1.6;margin-top:3px}
+.defaults-section>label{grid-column:1/-1}
+@media(max-width:550px){
+  .model-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .model-fields label:nth-child(2){grid-column:1/-1;grid-row:2}
+}

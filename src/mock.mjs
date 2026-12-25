@@ -11,7 +11,7 @@ export function fakeQuery({ prompt, options }) {
     let input=''; if (prompt) for await (const item of prompt) input+=item.message.content;
     // Simulates mode routing only; this fixture does not implement Claude's classifier.
     const mode=input==='[fixture:auto-unavailable]' ? 'default' : options.permissionMode || 'default';
-    yield { type:'system', subtype:'init', session_id, permissionMode:mode };
+    yield { type:'system', subtype:'init', session_id, permissionMode:mode, model:'fixture-resolved' };
     if (input==='[fixture:error]') throw new Error('fixture: 模拟请求失败');
     if (input==='[fixture:question]') {
       const response=await options.canUseTool('AskUserQuestion',{questions:[{question:'fixture 选择语言？',options:[{label:'中文'}]}]},{signal:options.abortController.signal});
@@ -43,5 +43,9 @@ export function fakeQuery({ prompt, options }) {
     yield { type:'assistant', session_id, message:{id:'final-' + Date.now(),content:[{type:'text',text:approved.behavior === 'allow' ? `已收到允许。文件位于 \`${generated}\`。` : '已拒绝此次操作。'}]} };
     yield { type:'result', subtype:'success', session_id, is_error:false, total_cost_usd:0, duration_ms:500 };
   })();
+  iterator.supportedModels = async () => [
+    {value:'fixture-pro', displayName:'测试模型 Pro', resolvedModel:'fixture-resolved', supportedEffortLevels:['low','high']},
+    {value:'fixture-fast', displayName:'测试模型 Fast', supportsEffort:false}
+  ];
   iterator.close = () => { stopped = true; }; return iterator;
 }

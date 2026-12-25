@@ -1,6 +1,6 @@
 # Architecture
 
-CLI Desk 1.0 uses Tauri 2 for its desktop shell, an app-private Node.js runtime for the official Claude Agent SDK, and the system WebView (WebView2 on Windows, WKWebView on macOS). Chromium and Claude binaries are not bundled; the verified Node runtime is private to CLI Desk.
+CLI Desk 1.1 uses Tauri 2 for its desktop shell, an app-private Node.js runtime for the official Claude Agent SDK, and the system WebView (WebView2 on Windows, WKWebView on macOS). Chromium and Claude binaries are not bundled; the verified Node runtime is private to CLI Desk.
 
 | Layer | Files | Responsibility |
 | --- | --- | --- |
@@ -12,6 +12,10 @@ CLI Desk 1.0 uses Tauri 2 for its desktop shell, an app-private Node.js runtime 
 | Provider | src/providers/ | Official SDK, streaming, approvals, resume and cancellation |
 | Platform | src/platform/cli-runtime.mjs | Native/npm Claude discovery and child-process cleanup |
 | UI | src/desktop.mjs, renderer.mjs, index.html, style.css | Chinese UI and sanitized Markdown |
+
+## Model selection
+
+The engine calls `supportedModels()` on the current SDK query without waiting for it to finish before processing messages. The renderer caches only the filtered choices in memory, keyed by configured CLI path and work folder. Missing metadata leaves aliases and custom IDs usable. The CLI enforces model access. Empty model and effort settings omit the corresponding SDK options. A saved session takes precedence over global defaults, including an explicit blank. The last main model reported during a turn is recorded with that turn, independently of the requested alias.
 
 ## Security and lifecycle
 
