@@ -7,17 +7,19 @@ const root=fs.mkdtempSync(path.resolve('test-artifacts/packaged-'));
 const install=path.join(root,'安装目录 CLI Desk');
 fs.mkdirSync(install);
 fs.copyFileSync('src-tauri/target/release/cli-desk.exe',path.join(install,'cli-desk.exe'));
-const backend = path.resolve('src-tauri/target/release/backend');
+// NSIS consumes dist directly. Cargo's intermediate resource copies can live
+// outside target/release, or be left over from a previous local build.
+const backend = path.resolve('dist/backend');
 const sdk = 'claude-sdk.mjs';
 assert.deepEqual(fs.readdirSync(backend).sort(),['THIRD_PARTY_NOTICES.txt',sdk,'worker.mjs']);
-assert.deepEqual(fs.readdirSync('src-tauri/target/release/runtime').sort(),['NODE-LICENSE.txt','node.exe','runtime.json']);
+assert.deepEqual(fs.readdirSync('dist/runtime').sort(),['NODE-LICENSE.txt','node.exe','runtime.json']);
 assert.doesNotMatch(fs.readFileSync(path.join(backend,'worker.mjs'),'utf8'),/\[fixture:quiet\]/);
 for (const directory of ['backend','runtime']) {
   fs.mkdirSync(path.join(install,directory));
-  for (const name of fs.readdirSync(path.join('src-tauri/target/release',directory))) {
+  for (const name of fs.readdirSync(path.join('dist',directory))) {
     // Withhold the SDK in the isolated copy to prove history and detection work without loading it.
     if (name === sdk) continue;
-    fs.copyFileSync(path.join('src-tauri/target/release',directory,name),path.join(install,directory,name));
+    fs.copyFileSync(path.join('dist',directory,name),path.join(install,directory,name));
   }
 }
 // A stale system-runtime preference must not affect the standard self-contained build.
