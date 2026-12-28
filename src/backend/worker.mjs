@@ -6,7 +6,7 @@ import { createService } from './service.mjs';
 const root = process.argv[2], version = process.argv[3];
 if (!root || !path.isAbsolute(root)) throw new Error('缺少绝对数据目录');
 const emit = value => process.stdout.write(JSON.stringify(value) + '\n');
-const service = createService({root, version, smoke:process.argv[4] === '--fixture', emit:(type,data) => emit({event:{type,data}})});
+const service = createService({root, version, smoke:!import.meta.release && process.argv[4] === '--fixture', emit:(type,data) => emit({event:{type,data}})});
 let closing = false;
 async function shutdown() {
   if (closing) return; closing = true;

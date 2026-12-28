@@ -105,6 +105,7 @@ test('fixture provider publishes startup, thinking, retry and tool activity with
   try {
     engine.start(s.id,'fixture activity');
     assert.equal(snapshots[0].activity,'正在启动 Claude…');assert.equal(snapshots[0].lastEventAt,null);assert.ok(s.runStartedAt);
+    await until(()=>advance);
     const started=s.runStartedAt;
     for (const expected of ['已连接 Claude，等待回复…','Claude 正在思考…','连接重试 1/3，请稍候…','正在生成回复…','正在执行工具 · Read']) {
       const count=snapshots.length;advance();

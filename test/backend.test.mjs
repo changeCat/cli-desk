@@ -7,6 +7,21 @@ import readline from 'node:readline';
 import {once} from 'node:events';
 import {createService} from '../src/backend/service.mjs';
 const root=path.resolve('test-artifacts');fs.mkdirSync(root,{recursive:true});
+test('host CLI lookup never executes the program and an explicit check runs only --version',async()=>{
+  const dir=fs.mkdtempSync(path.join(root,'cli-lookup-fixture-'));
+  const cli=path.join(dir,'fixture.mjs'), marker=path.join(dir,'args.json');
+  fs.writeFileSync(cli,`import fs from 'node:fs';
+    fs.writeFileSync(new URL('./args.json',import.meta.url),JSON.stringify(process.argv.slice(2)));
+    console.log('Claude Code version fixture');`);
+  const service=createService({root:dir,version:'fixture',emit:()=>{}});
+  assert.deepEqual(await service.request('check',{locate:cli}),{path:cli});
+  await assert.rejects(service.request('check',{locate:123}),/无效/);
+  await assert.rejects(service.request('check',{locate:cli+'.missing'}),/未找到/);
+  assert.equal(fs.existsSync(marker),false);
+  assert.deepEqual(await service.request('check',cli),{path:cli,version:'Claude Code version fixture'});
+  assert.deepEqual(JSON.parse(fs.readFileSync(marker,'utf8')),['--version']);
+});
+
 test('backend allowlist, settings validation and isolation',async()=>{
   const dir=fs.mkdtempSync(path.join(root,'backend-'));
   const service=createService({root:dir,version:'fixture',smoke:true,emit:()=>{}});

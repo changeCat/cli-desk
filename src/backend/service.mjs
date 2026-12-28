@@ -131,7 +131,9 @@ export function createService({root, version, smoke = false, emit, fetcher = glo
       if (settings.defaultCwd) directory(settings.defaultCwd);
       store.saveSettings(settings); return settings;
     },
-    check: configured => smoke ? {path:'test-fixture', version:'测试模式 · 不连接模型'} : provider.check(text(configured,32768)),
+    check: input => typeof input === 'string'
+      ? provider.check(text(input,32768), true)
+      : provider.check(text(input?.locate,32768), false),
     updateCheck: () => smoke ? {available:false,current:version,version,url:'https://github.com/changeCat/cli-desk/releases/latest'} : checkRelease(version,fetcher),
     export: id => {
       const s = store.get(text(id, 80));

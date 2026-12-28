@@ -13,6 +13,10 @@ CLI Desk 1.1 uses Tauri 2 for its desktop shell, an app-private Node.js runtime 
 | Platform | src/platform/cli-runtime.mjs | Native/npm Claude discovery and child-process cleanup |
 | UI | src/desktop.mjs, renderer.mjs, index.html, style.css | Chinese UI and sanitized Markdown |
 
+## Host CLI and SDK
+
+Startup and settings changes resolve the local CLI path without executing it. The explicit version check runs only `--version`. Each send resolves the executable again before accepting the draft. The first send loads the separate `claude-sdk.mjs` resource and checks for cancellation before starting a query. The SDK receives the resolved absolute path through [pathToClaudeCodeExecutable](https://code.claude.com/docs/en/agent-sdk/typescript). CLI Desk uses the same executable for process creation and retains ownership of the child for cancellation. An invalid configured path fails without falling back to an SDK binary.
+
 ## Model selection
 
 The engine calls `supportedModels()` on the current SDK query without waiting for it to finish before processing messages. The renderer caches only the filtered choices in memory, keyed by configured CLI path and work folder. Missing metadata leaves aliases and custom IDs usable. The CLI enforces model access. Empty model and effort settings omit the corresponding SDK options. A saved session takes precedence over global defaults, including an explicit blank. The last main model reported during a turn is recorded with that turn, independently of the requested alias.

@@ -20,7 +20,8 @@ export class Engine {
     if (this.runs.size >= 3) throw new Error('最多同时运行 3 个对话，请先等待其他任务完成。');
     if (typeof text !== 'string' || (!text.trim() && !attachments.length) || text.length > 100000) throw new Error('请输入消息或添加附件（消息最多 100,000 字符）。');
     if (!fs.existsSync(s.cwd) || !fs.statSync(s.cwd).isDirectory()) throw new Error('工作文件夹不存在，请重新选择或新建对话。');
-    const cli = this.resolver(this.store.settings.cliPath);
+    const cliPath = this.store.settings.cliPath;
+    const cli = this.resolver(cliPath);
     const {model, effort} = sessionSelection(s, this.store.settings);
     const selection = modelSelection(model, effort);
     const permissionMode = validatePermissionMode(s.permissionMode ?? 'default');
@@ -41,7 +42,7 @@ export class Engine {
     }
     const attachmentPrompt = attachments.length ? `\n\n附件已放在当前工作目录中。请按要求读取或修改；修改会直接保存到这些路径：\n${attachments.map(item => `- ${item.relativePath}`).join('\n')}` : '';
     run.permissionMode = permissionMode;
-    run.done = this.execute(s, userText + attachmentPrompt, cli, run, selection);
+    run.done = this.execute(s, userText + attachmentPrompt, cli, run, {...selection, cliPath});
     return s;
   }
   notice(s, text) { s.messages.push({ id: randomUUID(), role: 'notice', text, at: Date.now() }); }
@@ -97,7 +98,7 @@ export class Engine {
       if (!run.stopped && !run.finished) this.emit('models', {cwd, cliPath, models});
     } catch { /* Older CLIs can still run with aliases or an explicit ID. */ }
   }
-  async execute(s, prompt, cli, run, {model, effort}) {
+  async execute(s, prompt, cli, run, {model, effort, cliPath}) {
     let stderr = ''; let sawResult = false;
     const startupTimer = setTimeout(() => {
       if (run.finished || run.stopped) return;
@@ -132,8 +133,9 @@ export class Engine {
       };
       // Streaming input keeps stdin open for permission responses during the turn.
       async function* input() { yield { type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null, session_id: s.providerSessionId || '' }; }
-      run.query = this.query({ prompt: input(), options });
-      void this.discoverModels(run, s.cwd, this.store.settings.cliPath);
+      run.query = await this.query({ prompt: input(), options });
+      run.controller.signal.throwIfAborted();
+      void this.discoverModels(run, s.cwd, cliPath);
       for await (const event of run.query) {
         clearTimeout(startupTimer);
         if (run.stopped) break;

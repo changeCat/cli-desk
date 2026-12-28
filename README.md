@@ -4,6 +4,8 @@
 
 当前版本支持 **Claude Code**；后续计划支持 **Codex 等其他 CLI**，目前尚未实现后端切换。
 
+**Claude Code 由你在电脑上安装、登录和升级。** CLI Desk 自带私有 Node.js 和官方 Agent SDK，不附带 Claude Code 程序。打开应用、查看记录和修改设置时不会启动 Claude Code。首次发送消息时才加载 SDK，由它调用本机 CLI 处理任务、工具审批和续聊。
+
 ![CLI Desk 界面](docs/screenshots/welcome.png)
 
 [架构说明](docs/ARCHITECTURE.md) · [开发指南](docs/DEVELOPMENT.md) · [项目状态](docs/PROJECT_STATUS.md) · [变更记录](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md)
@@ -14,7 +16,7 @@
 
 1. 在目标电脑确认 `claude --version` 和 `claude` 可以正常使用并已完成登录；Node.js 已随应用提供，无需单独安装。
 2. Windows 运行对应版本的 `CLI-Desk-<版本>-Windows-x64-Setup.exe`；Mac M 系列使用 `CLI-Desk-<版本>-macOS-arm64.dmg`，将应用拖到 Applications。
-3. 应用使用内置且经过校验的 Node.js 24 运行环境。Windows 复用系统 WebView2，缺失时安装器会联网补装。打开软件 →「设置与连接」→「检测连接」。检测只运行 `--version`，不验证模型服务和账号余额。
+3. 打开「设置与连接」查看找到的本机 CLI 路径。「已找到」仅表示找到了程序文件。点击「检测版本」会运行该程序的 `--version`，不发送模型请求，也不验证登录状态或余额。Windows 缺失 WebView2 时安装器会联网补装。
 4. 如找不到 CLI，在能运行 Claude 的窗口中执行 `where.exe claude`，将结果路径填入设置。此命令同时适用于 CMD 和 PowerShell；PowerShell 中单独的 `where` 通常是筛选命令别名。支持原生 `claude.exe`，也支持标准 npm 安装生成的 `claude.cmd`（新版 `bin/claude.exe` 和旧版 `cli.js` 均支持），也可填写 `claude` 或留空自动查找。
 5. 工作文件夹表示 Claude 实际读取和修改的已有项目目录，多个对话可以共享同一个目录。Claude 以相对路径生成的文件会写入该项目目录，文件属于项目而不是某个对话；互不相关的交付物应选择不同目录或明确使用不同子目录。输入框可选择或拖入文件和图片：目录内文件直接引用，目录外文件会复制到 `.cli-desk/attachments/<对话 ID>/`，后续修改作用于工作目录中的文件，外部原件不变。设置默认工作文件夹后，新建对话直接使用该目录。回答结束前发送按钮显示“运行中”并禁止重复发送。Ctrl+N 新建。
 6. 在「设置与连接」中选择新对话的默认模型和推理强度。新建时可以修改，已有对话可点击右上角模型按钮或右键对话修改，下一次发送时生效。

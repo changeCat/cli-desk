@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1 — 2026-12-28
+
+- Locate the host Claude CLI without starting it at launch. Show the resolved path in settings and run the version check on demand.
+- Load the official Agent SDK on the first send. Limit backend resources to the worker, SDK module and third-party notices.
+
 ## 1.1.0 — 2026-12-25
 
 - Use Claude Agent SDK 0.3.358 and read the project model list from each active query without starting a separate CLI process.

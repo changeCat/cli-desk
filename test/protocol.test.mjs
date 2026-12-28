@@ -5,6 +5,23 @@ import fs from 'node:fs';
 import { query } from '@anthropic-ai/claude-agent-sdk';
 import { Store } from '../src/core/store.mjs';
 import { Engine } from '../src/providers/claude-engine.mjs';
+import { createClaudeProvider } from '../src/providers/claude.mjs';
+
+test('immediate cancellation during SDK loading does not launch the host CLI fixture',async()=>{
+  fs.mkdirSync('test-artifacts',{recursive:true});
+  const root=fs.mkdtempSync(path.resolve('test-artifacts/cli-cancel-fixture-'));
+  const store=new Store(root), session=store.create(root);
+  store.settings.cliPath=path.join(root,'fixture.mjs');
+  fs.writeFileSync(store.settings.cliPath,"import fs from 'node:fs'; fs.writeFileSync('started','fixture');");
+  const engine=createClaudeProvider().createEngine(store,()=>{});
+  engine.start(session.id,'fixture cancellation');
+  const run=engine.runs.get(session.id);
+  engine.stop(session.id);
+  await run.done;
+  assert.equal(run.child,null);
+  assert.equal(fs.existsSync(path.join(root,'started')),false);
+  assert.equal(session.status,'interrupted');
+});
 test('real official SDK launches JS CLI, exchanges approval, streams and persists session', {timeout:20000},async()=>{
   fs.mkdirSync('test-artifacts',{recursive:true});const root=fs.mkdtempSync(path.resolve('test-artifacts/protocol-'));
   const store=new Store(root), session=store.create(root);

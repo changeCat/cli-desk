@@ -7,9 +7,16 @@ const root=fs.mkdtempSync(path.resolve('test-artifacts/packaged-'));
 const install=path.join(root,'安装目录 CLI Desk');
 fs.mkdirSync(install);
 fs.copyFileSync('src-tauri/target/release/cli-desk.exe',path.join(install,'cli-desk.exe'));
+const backend = path.resolve('src-tauri/target/release/backend');
+const sdk = 'claude-sdk.mjs';
+assert.deepEqual(fs.readdirSync(backend).sort(),['THIRD_PARTY_NOTICES.txt',sdk,'worker.mjs']);
+assert.deepEqual(fs.readdirSync('src-tauri/target/release/runtime').sort(),['NODE-LICENSE.txt','node.exe','runtime.json']);
+assert.doesNotMatch(fs.readFileSync(path.join(backend,'worker.mjs'),'utf8'),/\[fixture:quiet\]/);
 for (const directory of ['backend','runtime']) {
   fs.mkdirSync(path.join(install,directory));
   for (const name of fs.readdirSync(path.join('src-tauri/target/release',directory))) {
+    // Withhold the SDK in the isolated copy to prove history and detection work without loading it.
+    if (name === sdk) continue;
     fs.copyFileSync(path.join('src-tauri/target/release',directory,name),path.join(install,directory,name));
   }
 }
@@ -23,8 +30,13 @@ try {
   assert.equal(await page.evaluate(()=>typeof window.__desktopTest),'undefined');
   await page.click('#settings-button');
   assert.match(await page.locator('#node-info').innerText(),/^应用内置 Node v24\.14\.1$/);
+  await page.waitForFunction(()=>document.querySelector('#check-result').textContent.includes('已找到本机 CLI'));
+  assert.ok((await page.innerText('#check-result')).includes(path.resolve('test/fixture-cli.mjs')));
+  await page.click('#check-cli');
+  await page.waitForFunction(()=>document.querySelector('#check-result').textContent.includes('Claude Code protocol fixture'));
   await page.click('#settings-dialog .close-dialog');
   await page.click('#new-chat');await page.click('#new-form button[type=submit]');await page.waitForSelector('#new-dialog',{state:'hidden'});await page.waitForSelector('.session.selected');
+  fs.copyFileSync(path.join(backend,sdk),path.join(install,'backend',sdk));
   await page.fill('#prompt','测试安装版调用本地 CLI');await page.click('#send');await page.waitForSelector('.approval',{timeout:20000});await page.click('.approval .primary');
   await page.waitForFunction(()=>!document.querySelector('.session.selected')?.classList.contains('busy'));
   assert.ok((await page.locator('#messages').innerText()).includes('真实 SDK 协议测试'));

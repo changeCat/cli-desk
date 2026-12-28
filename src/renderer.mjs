@@ -474,6 +474,7 @@ async function modelDialog(id) {
 }
 async function settingsDialog() {
   $('#cli-path').value = state.settings.cliPath || ''; $('#default-cwd').value = state.settings.defaultCwd || '';
+  void check($('#cli-path').value);
   defaultModels.set(state.settings);
   $('#send-key').value = state.settings.sendKey || 'enter'; $('#settings-error').textContent = '';
   $('#update-current').textContent = state.version;
@@ -529,11 +530,22 @@ async function refreshArchives() {
 }
 async function archiveDialog() { archiveReturnToSettings = $('#settings-dialog').open; $('#settings-dialog').close(); $('#archive-dialog').showModal(); await refreshArchives(); }
 function banner(value) { value=disconnected || value; $('#banner').replaceChildren(); $('#banner').hidden = !value; if (!value) return; $('#banner').append(document.createTextNode(value)); if(disconnected){$('#banner').setAttribute('role','alert');return;} const button = el('button','','打开设置'); button.onclick = settingsDialog; $('#banner').append(button); }
-async function check(path) {
-  $('#check-cli').disabled = true; $('#check-result').textContent = '正在检测…';
-  try { const info = await api.check(path); $('#check-result').textContent = info.version + ' · ' + info.path; if(!disconnected)$('#connection-dot').classList.add('connected'); banner(state.smoke ? '当前为自动化测试模式，不会调用真实 Claude。' : ''); return true; }
-  catch (e) { $('#check-result').textContent = e.message; $('#connection-dot').classList.remove('connected'); banner(e.message); return false; }
-  finally { $('#check-cli').disabled = false; }
+let cliCheck = 0;
+async function check(path, verify = false) {
+  const request = ++cliCheck, result = $('#check-result');
+  $('#check-cli').disabled = verify;
+  result.textContent = verify ? '正在检测版本…' : '正在查找本机 CLI…';
+  let info, error;
+  try { info = await api.check(verify ? path : {locate:path}); }
+  catch (e) { error = e.message; }
+  if (request !== cliCheck) return;
+  $('#check-cli').disabled = false;
+  result.textContent = info ? `${info.version || '已找到本机 CLI'} · ${info.path}` : error;
+  // Testing an unsaved path should not change the active connection indicator.
+  if (path.trim() !== state.settings.cliPath || disconnected) return;
+  $('#connection-dot').classList.toggle('connected', !!info);
+  $('#connection-dot').title = result.textContent;
+  banner(error || (state.smoke ? '当前为自动化测试模式，不会调用真实 Claude。' : ''));
 }
 async function sendMessage() {
   if (disconnected || permissionChanging || busy(current) || sending) return;
@@ -596,10 +608,19 @@ function bindPath(button, input, picker, fields) {
 }
 bindPath('#pick-new', '#new-cwd', api.folder, newModels);
 bindPath('#pick-default', '#default-cwd', api.folder, defaultModels);
-bindPath('#pick-cli', '#cli-path', api.cli, defaultModels);
+$('#cli-path').oninput = () => {
+  cliCheck++;
+  $('#check-cli').disabled = false;
+  $('#check-result').textContent = '路径已修改，可点击“检测版本”确认。';
+  defaultModels.refresh();
+};
+$('#pick-cli').onclick = () => attempt(async () => {
+  const file = await api.cli();
+  if (file) { $('#cli-path').value = file; defaultModels.refresh(); await check(file); }
+});
 $('#new-form').onsubmit = async event => { event.preventDefault(); const button = event.submitter, shouldSend = sendAfterCreate, pending = current ? '' : $('#prompt').value; button.disabled = true; try { const s = await api.create({cwd:$('#new-cwd').value,...newModels.read()}); sendAfterCreate = false; $('#new-dialog').close(); await select(s.id); if (pending) { $('#prompt').value = pending; drafts.set(s.id,pending); render(); } if (shouldSend) await sendMessage(); } catch (e) { $('#new-error').textContent = e.message; } finally { button.disabled = false; } };
 $('#settings-form').onsubmit = async event => { event.preventDefault(); try { state.settings = await api.settings({cliPath:$('#cli-path').value,defaultCwd:$('#default-cwd').value,...defaultModels.read(),sendKey:$('#send-key').value}); $('#settings-dialog').close(); render(); await check(state.settings.cliPath); toast('设置已保存'); } catch(e) { $('#settings-error').textContent = e.message; } };
-$('#check-cli').onclick = () => check($('#cli-path').value);
+$('#check-cli').onclick = () => check($('#cli-path').value, true);
 $('#open-data').onclick = () => attempt(() => api.data());
 $('#rename-form').onsubmit = event => { event.preventDefault(); attempt(async () => { const result = await api.rename({id:editingSessionId,title:$('#rename-input').value}); if (current?.id === result.id) current = result; $('#rename-dialog').close(); render(); }); };
 $('#model-button').onclick = () => attempt(() => modelDialog(current.id));
