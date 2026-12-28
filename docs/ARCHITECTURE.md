@@ -1,6 +1,6 @@
 # Architecture
 
-CLI Desk 1.1 uses Tauri 2 for its desktop shell, an app-private Node.js runtime for the official Claude Agent SDK, and the system WebView (WebView2 on Windows, WKWebView on macOS). Chromium and Claude binaries are not bundled; the verified Node runtime is private to CLI Desk.
+CLI Desk uses Tauri 2 for its desktop shell, an app-private Node.js runtime for the official Claude Agent SDK, and the system WebView (WebView2 on Windows, WKWebView on macOS). Chromium and Claude binaries are not bundled; the verified Node runtime is private to CLI Desk.
 
 | Layer | Files | Responsibility |
 | --- | --- | --- |

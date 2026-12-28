@@ -1,6 +1,6 @@
 # Project status
 
-CLI Desk 1.1 uses Tauri 2, a verified private Node.js runtime and the system WebView. Claude Code is implemented; Codex and other providers remain planned.
+CLI Desk uses Tauri 2, a verified private Node.js runtime and the system WebView. Claude Code is implemented; Codex and other providers remain planned.
 
 Model choices follow the local CLI's session metadata. Each conversation can use an alias, an explicit model ID or CLI settings, with optional reasoning effort. New replies show the model reported by Claude Code when available.
 
